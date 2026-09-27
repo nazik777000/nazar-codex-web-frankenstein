@@ -1,0 +1,49 @@
+param(
+  [Parameter(Mandatory=$true)][string]$WorkDir,
+  [int]$FastIterations = 20,
+  [int]$LifecycleIterations = 3
+)
+$ErrorActionPreference = "Stop"
+$bun = (Get-Command bun -ErrorAction Stop).Source
+$watch = Join-Path (Split-Path -Parent $PSScriptRoot) "ci\watchdog.ps1"
+function Run([string]$label,[int]$timeout,[string[]]$args) {
+  & $watch -FilePath $bun -Arguments $args -TimeoutSeconds $timeout -Label $label
+  if ($LASTEXITCODE -ne 0) { throw "$label failed with $LASTEXITCODE" }
+}
+Push-Location $WorkDir
+try {
+  Run "broker-race" 90 @("test", ".\tests\nazar-r4-turn-broker-windows-race.test.ts")
+  Run "turn-broker-lifecycle" 90 @("test", ".\tests\turn-broker-lifecycle.test.ts")
+  Run "retained-active-compaction" 90 @("test", ".\tests\retained-compaction.test.ts", "--test-name-pattern", "active compaction delivers the current result and converts every later MCP call into the checkpoint request")
+
+  $fast = @(
+    ".\tests\nazar-r4-markdown-torture.test.ts",
+    ".\tests\nazar-r4-invariants.test.ts",
+    ".\tests\nazar-r4-diagnostic-signatures.test.ts",
+    ".\tests\browser-turn-binding.test.ts",
+    ".\tests\chatgpt-session.test.ts"
+  )
+  for ($i=1; $i -le $FastIterations; $i++) {
+    $env:NAZAR_R4_FUZZ_SEED = [string]($i * 1000003)
+    Run "fast-$i" 120 (@("test") + $fast)
+  }
+  Remove-Item Env:NAZAR_R4_FUZZ_SEED -ErrorAction SilentlyContinue
+
+  $life = @(
+    ".\tests\browser-response-dom.test.ts",
+    ".\tests\browser-worker-contract.test.ts",
+    ".\tests\retained-compaction.test.ts",
+    ".\tests\server-compaction.test.ts",
+    ".\tests\turn-broker-lifecycle.test.ts",
+    ".\tests\composer-insert.test.ts",
+    ".\tests\environment.test.ts",
+    ".\tests\personalization-connector-preflight.test.ts"
+  )
+  for ($i=1; $i -le $LifecycleIterations; $i++) {
+    Run "lifecycle-$i" 240 (@("test") + $life)
+  }
+}
+finally {
+  Remove-Item Env:NAZAR_R4_FUZZ_SEED -ErrorAction SilentlyContinue
+  Pop-Location
+}
