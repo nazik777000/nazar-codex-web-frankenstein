@@ -2,7 +2,7 @@ param(
   [Parameter(Mandatory=$true)][string]$WorkDir,
   [Parameter(Mandatory=$true)][string]$PatchPath,
   [string]$ExpectedUpstream = "2d73f626290a5062825bb595dabb89aaf88d16c5",
-  [string]$ExpectedPatchSha256 = "29AA198623FBC304D695D687384675F1C5EBF3F767D6CA2D13D5D78C993BE5C8"
+  [string]$ExpectedPatchSha256 = "27934991BAA3436E6FBE543A333C4A411D09194B3C00DB79FB84F842F4DAF101"
 )
 
 $ErrorActionPreference = "Stop"
