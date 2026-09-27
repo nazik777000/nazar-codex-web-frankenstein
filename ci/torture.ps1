@@ -6,8 +6,9 @@ param(
 $ErrorActionPreference = "Stop"
 $bun = (Get-Command bun -ErrorAction Stop).Source
 $watch = Join-Path (Split-Path -Parent $PSScriptRoot) "ci\watchdog.ps1"
-function Run([string]$label,[int]$timeout,[string[]]$args) {
-  & $watch -FilePath $bun -Arguments $args -TimeoutSeconds $timeout -Label $label
+function Run([string]$label,[int]$timeout,[string[]]$bunArgs) {
+  if (-not $bunArgs -or $bunArgs.Count -eq 0) { throw "$label received no bun arguments" }
+  & $watch -FilePath $bun -Arguments $bunArgs -TimeoutSeconds $timeout -Label $label
   if ($LASTEXITCODE -ne 0) { throw "$label failed with $LASTEXITCODE" }
 }
 Push-Location $WorkDir
