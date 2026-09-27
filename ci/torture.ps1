@@ -14,7 +14,7 @@ Push-Location $WorkDir
 try {
   Run "broker-race" 90 @("test", ".\tests\nazar-r4-turn-broker-windows-race.test.ts")
   Run "turn-broker-lifecycle" 90 @("test", ".\tests\turn-broker-lifecycle.test.ts")
-  Run "retained-active-compaction" 90 @("test", ".\tests\retained-compaction.test.ts", "--test-name-pattern", "active compaction delivers the current result and converts every later MCP call into the checkpoint request")
+  Run "retained-compaction" 180 @("test", ".\tests\retained-compaction.test.ts")
 
   $fast = @(
     ".\tests\nazar-r4-markdown-torture.test.ts",
