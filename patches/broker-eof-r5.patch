@@ -1,0 +1,21 @@
+diff --git a/src/adapters/chatgpt-web/turn-broker.ts b/src/adapters/chatgpt-web/turn-broker.ts
+index 67792ec..ef305d8 100644
+--- a/src/adapters/chatgpt-web/turn-broker.ts
++++ b/src/adapters/chatgpt-web/turn-broker.ts
+@@ -1285,8 +1285,14 @@ export async function callTurnBroker<T>(
+     }
+     socket.setEncoding("utf8");
+     socket.once("error", error => finishError(new Error(`ChatGPT web turn broker unavailable: ${error.message}`)));
+-    // The server owns response termination. Bounded calls wait for the pipe/socket to close
+-    // before their callers can advance the lifecycle while Bun drains named-pipe writes.
++    // The server owns response termination. On Windows named pipes Bun can emit readable EOF
++    // (`end`) after the server closes its response half while delaying `close` until the client
++    // also releases its writable half. Settle bounded calls on that server-owned EOF, then destroy
++    // the local handle. Keep `close` as the fail-closed fallback for abrupt disconnects.
++    socket.once("end", () => {
++      finishResponse();
++      if (settled) socket.destroy();
++    });
+     socket.once("close", finishResponse);
+     socket.once("connect", () => socket.write(`${JSON.stringify({ id, ...wireRequest })}\n`));
+     socket.on("data", chunk => {
