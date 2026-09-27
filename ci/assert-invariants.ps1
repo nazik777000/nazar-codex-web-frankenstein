@@ -44,7 +44,8 @@ $broker = Read-Source "src/adapters/chatgpt-web/turn-broker.ts"
 $session = Read-Source "src/chatgpt-session.ts"
 $modelSelection = Read-Source "src/adapters/chatgpt-web/model-selection.ts"
 $markdown = Read-Source "src/adapters/chatgpt-web/markdown.ts"
-$all = $worker + "`n" + $helper + "`n" + $broker + "`n" + $session + "`n" + $modelSelection + "`n" + $markdown
+$concurrency = Read-Source "src/adapters/chatgpt-web/concurrency.ts"
+$all = $worker + "`n" + $helper + "`n" + $broker + "`n" + $session + "`n" + $modelSelection + "`n" + $markdown + "`n" + $concurrency
 
 # Verified Nazar runtime requirements.
 Assert-Regex "send timeout = 90s" $all 'send\s*:\s*90_000'
@@ -53,11 +54,11 @@ Assert-Contains "serial attachment upload" $worker 'await input.setInputFiles([f
 Assert-NotContains "bulk attachment upload removed" $worker 'await input.setInputFiles(files);'
 Assert-Contains "multi-file readiness reverify" $worker 'files.length > 1 ? files : []'
 
-# Concurrency is a requirement, not an optional optimization.
-Assert-Regex "five browser tabs preserved" $all 'MAX_CHATGPT_BROWSER_TABS\s*=\s*5'
+# Concurrency is a requirement, not an optional optimization. The constant is owned by concurrency.ts.
+Assert-Regex "five browser tabs preserved" $concurrency 'MAX_CHATGPT_BROWSER_TABS\s*=\s*5'
 
 # Confirmed account throttling must stop retry storms.
-Assert-Regex "429 remains terminal/non-retryable" $all 'rate_limit_exceeded[\s\S]{0,700}retryable\s*:\s*false|retryable\s*:\s*false[\s\S]{0,700}rate_limit_exceeded'
+Assert-Regex "429 remains terminal/non-retryable" $worker 'rate_limit_exceeded[\s\S]{0,700}retryable\s*:\s*false|retryable\s*:\s*false[\s\S]{0,700}rate_limit_exceeded'
 
 # Preserve upstream 6.1.2 Windows/Bun named-pipe completion contract.
 Assert-Contains "bounded-vs-longpoll broker split" $broker 'const settleOnResponseFrame = timeoutMs === null;'
@@ -82,7 +83,8 @@ Assert-Contains "R4 markdown prefix recovery checkpoint" $all 'markdown-prefix-r
 $requiredTests = @(
   'tests/nazar-r4-turn-broker-windows-race.test.ts',
   'tests/nazar-r4-invariants.test.ts',
-  'tests/nazar-r4-diagnostic-signatures.test.ts'
+  'tests/nazar-r4-diagnostic-signatures.test.ts',
+  'tests/nazar-r4-markdown-torture.test.ts'
 )
 foreach ($test in $requiredTests) {
   if (-not (Test-Path -LiteralPath (Join-Path $root $test))) { throw "Required regression test missing: $test" }
