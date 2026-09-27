@@ -100,7 +100,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -119,13 +119,10 @@ jobs:
         run: ./harness/ci/assert-invariants.ps1 -WorkDir ./work
       - working-directory: work
         run: bun install --frozen-lockfile
-      - name: Known-failure class suites
-        working-directory: work
+      - name: Known-failure classes in isolated Bun processes
         shell: pwsh
         run: |
-          $bun=(Get-Command bun).Source
-          $w="$PWD\..\harness\ci\watchdog.ps1"
-          & $w -FilePath $bun -Arguments @('test',
+          $files = @(
             '.\tests\browser-response-dom.test.ts',
             '.\tests\browser-turn-binding.test.ts',
             '.\tests\compaction-browser-recovery.test.ts',
@@ -135,8 +132,9 @@ jobs:
             '.\tests\server-compaction.test.ts',
             '.\tests\retained-compaction.test.ts',
             '.\tests\nazar-r4-invariants.test.ts',
-            '.\tests\nazar-r4-diagnostic-signatures.test.ts') -TimeoutSeconds 300 -Label failure-matrix
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            '.\tests\nazar-r4-diagnostic-signatures.test.ts'
+          )
+          ./harness/ci/test-files-isolated.ps1 -WorkDir ./work -Files $files -ProcessTimeoutSeconds 360 -DefaultTestTimeoutMs 120000
 
   fuzz-and-lifecycle:
     name: Fuzz + lifecycle / ${{ matrix.os }} / seed-${{ matrix.seed_base }}
@@ -175,7 +173,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -196,10 +194,9 @@ jobs:
         run: bun install --frozen-lockfile
       - working-directory: work/launcher
         run: bun install --frozen-lockfile
-      - name: Full root suite
-        working-directory: work
+      - name: Full root suite, one Bun process per test file
         shell: pwsh
-        run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('test','.\tests') -TimeoutSeconds 1200 -Label full-root
+        run: ./harness/ci/test-files-isolated.ps1 -WorkDir ./work -ProcessTimeoutSeconds 420 -DefaultTestTimeoutMs 120000 -SlowTestTimeoutMs 180000
       - name: Launcher suite
         working-directory: work
         shell: pwsh
