@@ -5,21 +5,36 @@ param(
   [string]$Label = "process"
 )
 $ErrorActionPreference = "Stop"
-$stamp = [DateTime]::UtcNow.ToString("yyyyMMdd-HHmmss-fff")
-$out = Join-Path $env:RUNNER_TEMP "$($Label -replace '[^A-Za-z0-9_.-]','_')-$stamp.out.log"
-$err = Join-Path $env:RUNNER_TEMP "$($Label -replace '[^A-Za-z0-9_.-]','_')-$stamp.err.log"
 Write-Host "=== WATCHDOG START: $Label ==="
 Write-Host "Executable: $FilePath"
-Write-Host "Arguments: $($Arguments -join ' ')"
+Write-Host "Arguments: $($Arguments | ForEach-Object { '[' + $_ + ']' } | Join-String -Separator ' ')"
 Write-Host "TimeoutSeconds: $TimeoutSeconds"
-$p = Start-Process -FilePath $FilePath -ArgumentList $Arguments -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+
+$psi = [System.Diagnostics.ProcessStartInfo]::new()
+$psi.FileName = $FilePath
+$psi.UseShellExecute = $false
+$psi.CreateNoWindow = $true
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+foreach ($arg in $Arguments) { [void]$psi.ArgumentList.Add($arg) }
+
+$p = [System.Diagnostics.Process]::new()
+$p.StartInfo = $psi
+if (-not $p.Start()) { throw "Failed to start $Label" }
+$outTask = $p.StandardOutput.ReadToEndAsync()
+$errTask = $p.StandardError.ReadToEndAsync()
 $completed = $p.WaitForExit($TimeoutSeconds * 1000)
 if (-not $completed) {
   Write-Host "::error::$Label exceeded ${TimeoutSeconds}s; killing process tree"
   & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Host
+  try { $p.WaitForExit() } catch {}
 }
-if (Test-Path $out) { Get-Content -LiteralPath $out | Out-Host }
-if (Test-Path $err) { Get-Content -LiteralPath $err | Out-Host }
+$outText = $outTask.GetAwaiter().GetResult()
+$errText = $errTask.GetAwaiter().GetResult()
+if ($outText) { Write-Host $outText.TrimEnd() }
+if ($errText) { Write-Host $errText.TrimEnd() }
 if (-not $completed) { exit 124 }
-if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+$code = $p.ExitCode
+if ($code -ne 0) { exit $code }
 Write-Host "=== WATCHDOG PASS: $Label ==="
+exit 0
