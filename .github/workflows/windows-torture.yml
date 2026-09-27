@@ -73,9 +73,9 @@ jobs:
         shell: pwsh
         run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('test','.\tests\turn-broker-lifecycle.test.ts') -TimeoutSeconds 90 -Label broker-lifecycle
         working-directory: work
-      - name: Exact retained-compaction reproduction
+      - name: Retained-compaction suite
         shell: pwsh
-        run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('test','.\tests\retained-compaction.test.ts','--test-name-pattern','active compaction delivers the current result and converts every later MCP call into the checkpoint request') -TimeoutSeconds 90 -Label retained-compaction
+        run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('test','.\tests\retained-compaction.test.ts') -TimeoutSeconds 180 -Label retained-compaction
         working-directory: work
 
   failure-matrix:
