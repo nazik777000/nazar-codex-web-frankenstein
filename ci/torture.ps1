@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 $bun = (Get-Command bun -ErrorAction Stop).Source
 $watch = Join-Path $PSScriptRoot "watchdog.ps1"
+$isolated = Join-Path $PSScriptRoot "test-files-isolated.ps1"
 $resolvedWork = (Resolve-Path -LiteralPath $WorkDir).Path
 
 function Run([string]$label,[int]$timeout,[string[]]$bunArgs) {
@@ -49,7 +50,11 @@ try {
     ".\tests\personalization-connector-preflight.test.ts"
   )
   for ($i=1; $i -le $LifecycleIterations; $i++) {
-    Run "lifecycle-$i" 240 (@("test") + $life)
+    Write-Host "=== LIFECYCLE iteration=$i / $LifecycleIterations: isolated processes ==="
+    & $isolated -WorkDir $resolvedWork -Files $life -ProcessTimeoutSeconds 300 -DefaultTestTimeoutMs 120000 -SlowTestTimeoutMs 180000
+    $code = $LASTEXITCODE
+    if ($null -eq $code) { $code = 0 }
+    if ($code -ne 0) { throw "lifecycle-$i failed with $code" }
   }
 }
 finally {
