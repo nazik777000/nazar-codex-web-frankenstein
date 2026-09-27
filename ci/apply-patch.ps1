@@ -1,7 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$WorkDir,[Parameter(Mandatory=$true)][string]$PatchPath)
 $ErrorActionPreference = "Stop"
 $expectedPatchSha256 = "A75F5C05D716550EC912E53FA75FD5F954369BA5CA8BF2738C3267F42DF681F9"
-$expectedBrokerOverlaySha256 = "8B1C9C13A79B26B8C3610400E1FE8FB15F41612DC89E0D37D63585E118C7235F"
+$expectedBrokerOverlaySha256 = "B18A0DC555065CA7719CF2836D581EC5F40B5FDFF64F1668E2BCCAF259C3C98F"
 
 $requestedPatchFull = if ([System.IO.Path]::IsPathRooted($PatchPath)) {
   [System.IO.Path]::GetFullPath($PatchPath)
