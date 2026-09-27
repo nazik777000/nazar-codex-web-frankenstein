@@ -25,7 +25,8 @@ jobs:
     steps:
       - name: Checkout harness
         uses: actions/checkout@v4
-        with: { path: harness }
+        with:
+          path: harness
       - name: Checkout pinned upstream
         uses: actions/checkout@v4
         with:
@@ -33,7 +34,8 @@ jobs:
           ref: ${{ env.UPSTREAM_COMMIT }}
           path: work
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: ${{ env.BUN_VERSION }} }
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - name: Apply verified Nazar patch
         shell: pwsh
         run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch.gz.b64"
@@ -67,7 +69,8 @@ jobs:
     steps:
       - name: Checkout harness
         uses: actions/checkout@v4
-        with: { path: harness }
+        with:
+          path: harness
       - name: Checkout pinned upstream
         uses: actions/checkout@v4
         with:
@@ -75,7 +78,8 @@ jobs:
           ref: ${{ env.UPSTREAM_COMMIT }}
           path: work
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: ${{ env.BUN_VERSION }} }
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - name: Apply verified Nazar patch
         shell: pwsh
         run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch.gz.b64"
@@ -99,14 +103,16 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-        with: { path: harness }
+        with:
+          path: harness
       - uses: actions/checkout@v4
         with:
           repository: miuuyy/codex-chatgpt-web
           ref: ${{ env.UPSTREAM_COMMIT }}
           path: work
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: ${{ env.BUN_VERSION }} }
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - shell: pwsh
         run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch.gz.b64"
       - shell: pwsh
@@ -143,14 +149,16 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-        with: { path: harness }
+        with:
+          path: harness
       - uses: actions/checkout@v4
         with:
           repository: miuuyy/codex-chatgpt-web
           ref: ${{ env.UPSTREAM_COMMIT }}
           path: work
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: ${{ env.BUN_VERSION }} }
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - shell: pwsh
         run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch.gz.b64"
       - shell: pwsh
@@ -170,14 +178,16 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-        with: { path: harness }
+        with:
+          path: harness
       - uses: actions/checkout@v4
         with:
           repository: miuuyy/codex-chatgpt-web
           ref: ${{ env.UPSTREAM_COMMIT }}
           path: work
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: ${{ env.BUN_VERSION }} }
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - shell: pwsh
         run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch.gz.b64"
       - shell: pwsh
@@ -210,14 +220,16 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-        with: { path: harness }
+        with:
+          path: harness
       - uses: actions/checkout@v4
         with:
           repository: miuuyy/codex-chatgpt-web
           ref: ${{ env.UPSTREAM_COMMIT }}
           path: work
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: ${{ env.BUN_VERSION }} }
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - shell: pwsh
         run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch.gz.b64"
       - shell: pwsh
