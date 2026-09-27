@@ -17,6 +17,26 @@ env:
   UPSTREAM_COMMIT: 2d73f626290a5062825bb595dabb89aaf88d16c5
 
 jobs:
+  pipe-probe:
+    name: Named-pipe probe / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - name: Checkout harness
+        uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - name: Probe Bun Windows named-pipe close semantics
+        shell: pwsh
+        run: ./harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('run','.\harness\ci\windows-pipe-probe.ts') -TimeoutSeconds 30 -Label pipe-probe
+
   broker-torture:
     name: Broker torture / ${{ matrix.os }}
     strategy:
@@ -149,7 +169,7 @@ jobs:
 
   package:
     name: Package Windows installer
-    needs: [broker-torture, failure-matrix, fuzz-and-lifecycle, full-validation]
+    needs: [pipe-probe, broker-torture, failure-matrix, fuzz-and-lifecycle, full-validation]
     runs-on: windows-2022
     timeout-minutes: 45
     permissions:
