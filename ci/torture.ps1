@@ -9,7 +9,9 @@ $watch = Join-Path (Split-Path -Parent $PSScriptRoot) "ci\watchdog.ps1"
 function Run([string]$label,[int]$timeout,[string[]]$bunArgs) {
   if (-not $bunArgs -or $bunArgs.Count -eq 0) { throw "$label received no bun arguments" }
   & $watch -FilePath $bun -Arguments $bunArgs -TimeoutSeconds $timeout -Label $label
-  if ($LASTEXITCODE -ne 0) { throw "$label failed with $LASTEXITCODE" }
+  $code = $LASTEXITCODE
+  if ($null -eq $code) { $code = 0 }
+  if ($code -ne 0) { throw "$label failed with $code" }
 }
 Push-Location $WorkDir
 try {
