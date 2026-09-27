@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$WorkDir,[Parameter(Mandatory=$true)][string]$PatchPath)
 $ErrorActionPreference = "Stop"
+$expectedPatchSha256 = "A75F5C05D716550EC912E53FA75FD5F954369BA5CA8BF2738C3267F42DF681F9"
 
 $patchFull = if ([System.IO.Path]::IsPathRooted($PatchPath)) {
   $PatchPath
@@ -29,9 +30,19 @@ if (-not (Test-Path -LiteralPath $patchFull)) {
   Write-Host "Decoded compressed runtime patch payload to $patchFull"
 }
 
+$actualPatchSha256 = (Get-FileHash -LiteralPath $patchFull -Algorithm SHA256).Hash
+Write-Host "Runtime patch SHA256: $actualPatchSha256"
+if ($actualPatchSha256 -ne $expectedPatchSha256) {
+  throw "Runtime patch SHA256 mismatch: expected $expectedPatchSha256"
+}
+
 Push-Location $WorkDir
 try {
-  git rev-parse HEAD
+  $head = (git rev-parse HEAD).Trim()
+  Write-Host "Pinned worktree HEAD: $head"
+  if ($head -ne "2d73f626290a5062825bb595dabb89aaf88d16c5") {
+    throw "Unexpected upstream commit: $head"
+  }
   git apply --check --whitespace=error-all $patchFull
   if ($LASTEXITCODE -ne 0) { throw "git apply --check failed" }
   git apply --whitespace=error-all $patchFull
