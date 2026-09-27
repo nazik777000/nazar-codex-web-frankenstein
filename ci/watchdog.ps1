@@ -7,11 +7,13 @@ param(
 $ErrorActionPreference = "Stop"
 Write-Host "=== WATCHDOG START: $Label ==="
 Write-Host "Executable: $FilePath"
+Write-Host "WorkingDirectory: $((Get-Location).Path)"
 Write-Host "Arguments: $($Arguments | ForEach-Object { '[' + $_ + ']' } | Join-String -Separator ' ')"
 Write-Host "TimeoutSeconds: $TimeoutSeconds"
 
 $psi = [System.Diagnostics.ProcessStartInfo]::new()
 $psi.FileName = $FilePath
+$psi.WorkingDirectory = (Get-Location).Path
 $psi.UseShellExecute = $false
 $psi.CreateNoWindow = $true
 $psi.RedirectStandardOutput = $true
