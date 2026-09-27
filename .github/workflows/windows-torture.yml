@@ -1,0 +1,196 @@
+name: Windows Frankenstein Torture
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frankenstein-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UPSTREAM_REPO: miuuyy/codex-chatgpt-web
+  UPSTREAM_COMMIT: 2d73f626290a5062825bb595dabb89aaf88d16c5
+
+jobs:
+  broker-torture:
+    name: Broker torture / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout harness
+        uses: actions/checkout@v4
+        with:
+          path: harness
+      - name: Checkout pinned upstream
+        uses: actions/checkout@v4
+        with:
+          repository: miuuyy/codex-chatgpt-web
+          ref: 2d73f626290a5062825bb595dabb89aaf88d16c5
+          path: work
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - name: Apply verified Nazar patch
+        shell: pwsh
+        run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch"
+      - name: Install root deps
+        working-directory: work
+        run: bun install --frozen-lockfile
+      - name: Target Windows broker race
+        shell: pwsh
+        run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('test','.\tests\nazar-r4-turn-broker-windows-race.test.ts') -TimeoutSeconds 90 -Label broker-race
+        working-directory: work
+      - name: Upstream broker lifecycle
+        shell: pwsh
+        run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('test','.\tests\turn-broker-lifecycle.test.ts') -TimeoutSeconds 90 -Label broker-lifecycle
+        working-directory: work
+      - name: Exact retained-compaction reproduction
+        shell: pwsh
+        run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('test','.\tests\retained-compaction.test.ts','--test-name-pattern','active compaction delivers the current result and converts every later MCP call into the checkpoint request') -TimeoutSeconds 90 -Label retained-compaction
+        working-directory: work
+
+  failure-matrix:
+    name: Failure matrix / Windows 2022
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: harness }
+      - uses: actions/checkout@v4
+        with:
+          repository: miuuyy/codex-chatgpt-web
+          ref: 2d73f626290a5062825bb595dabb89aaf88d16c5
+          path: work
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.0 }
+      - shell: pwsh
+        run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch"
+      - working-directory: work
+        run: bun install --frozen-lockfile
+      - name: Known-failure class suites
+        working-directory: work
+        shell: pwsh
+        run: |
+          $bun=(Get-Command bun).Source
+          $w="$PWD\..\harness\ci\watchdog.ps1"
+          & $w -FilePath $bun -Arguments @('test',
+            '.\tests\browser-response-dom.test.ts',
+            '.\tests\browser-turn-binding.test.ts',
+            '.\tests\compaction-browser-recovery.test.ts',
+            '.\tests\composer-insert.test.ts',
+            '.\tests\environment.test.ts',
+            '.\tests\personalization-connector-preflight.test.ts',
+            '.\tests\nazar-r4-invariants.test.ts',
+            '.\tests\nazar-r4-diagnostic-signatures.test.ts') -TimeoutSeconds 180 -Label failure-matrix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  fuzz-and-lifecycle:
+    name: Fuzz + lifecycle / Windows 2022
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: harness }
+      - uses: actions/checkout@v4
+        with:
+          repository: miuuyy/codex-chatgpt-web
+          ref: 2d73f626290a5062825bb595dabb89aaf88d16c5
+          path: work
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.0 }
+      - shell: pwsh
+        run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch"
+      - working-directory: work
+        run: bun install --frozen-lockfile
+      - shell: pwsh
+        run: ./harness/ci/torture.ps1 -WorkDir ./work -FastIterations 20 -LifecycleIterations 3
+
+  full-validation:
+    name: Full suites + typecheck
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: harness }
+      - uses: actions/checkout@v4
+        with:
+          repository: miuuyy/codex-chatgpt-web
+          ref: 2d73f626290a5062825bb595dabb89aaf88d16c5
+          path: work
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.0 }
+      - shell: pwsh
+        run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch"
+      - working-directory: work
+        run: bun install --frozen-lockfile
+      - working-directory: work/launcher
+        run: bun install --frozen-lockfile
+      - name: Full root suite
+        working-directory: work
+        shell: pwsh
+        run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('test','.\tests') -TimeoutSeconds 900 -Label full-root
+      - name: Launcher suite
+        working-directory: work
+        shell: pwsh
+        run: ../harness/ci/watchdog.ps1 -FilePath (Get-Command bun).Source -Arguments @('run','--cwd','launcher','test') -TimeoutSeconds 900 -Label launcher-tests
+      - working-directory: work
+        run: bun run typecheck
+      - working-directory: work
+        run: bun run --cwd launcher typecheck
+
+  package:
+    name: Package Windows installer
+    needs: [broker-torture, failure-matrix, fuzz-and-lifecycle, full-validation]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: harness }
+      - uses: actions/checkout@v4
+        with:
+          repository: miuuyy/codex-chatgpt-web
+          ref: 2d73f626290a5062825bb595dabb89aaf88d16c5
+          path: work
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.0 }
+      - shell: pwsh
+        run: ./harness/ci/apply-patch.ps1 -WorkDir ./work -PatchPath "$PWD/harness/patches/nazar-runtime.patch"
+      - working-directory: work
+        run: bun install --frozen-lockfile
+      - working-directory: work/launcher
+        run: bun install --frozen-lockfile
+      - name: Package
+        working-directory: work
+        shell: pwsh
+        run: |
+          $env:CODEX_WEB_GPT_BUN=(Get-Command bun).Source
+          bun run --cwd launcher package:win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Manifest
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path work/launcher -Recurse -File -Filter 'codex-web-gpt-6.1.2-win-x64.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $installer) { throw 'Installer not found' }
+          $sha=(Get-FileHash $installer.FullName -Algorithm SHA256).Hash
+          "installer=$($installer.Name)`nsize=$($installer.Length)`nsha256=$sha`nupstream=$env:UPSTREAM_COMMIT" | Set-Content -Encoding utf8 work/NAZAR_CI_BUILD_MANIFEST.txt
+          Copy-Item $installer.FullName work/codex-web-gpt-6.1.2-nazar-win-x64.exe
+          Get-Content work/NAZAR_CI_BUILD_MANIFEST.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nazar-frankenstein-windows-x64
+          path: |
+            work/codex-web-gpt-6.1.2-nazar-win-x64.exe
+            work/NAZAR_CI_BUILD_MANIFEST.txt
+          if-no-files-found: error
+          retention-days: 14
