@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory=$true)][string]$WorkDir,
   [Parameter(Mandatory=$true)][string]$PatchPath,
-  [string]$ExpectedUpstream = "2d73f626290a5062825bb595dabb89aaf88d16c5",
+  [string]$ExpectedUpstream = "fa2d2c6c24926078b46eedb2186f69f2e8d548d7",
   [string]$ExpectedPatchSha256 = "27934991BAA3436E6FBE543A333C4A411D09194B3C00DB79FB84F842F4DAF101"
 )
 
@@ -36,14 +36,17 @@ try {
     if ($head -ne $ExpectedUpstream) { throw "Wrong upstream HEAD: expected $ExpectedUpstream, got $head" }
     Write-Host "Upstream HEAD verified: $head"
 
-    git apply --check --whitespace=error-all $resolvedPatch
-    if ($LASTEXITCODE -ne 0) { throw "git apply --check failed" }
-    git apply --whitespace=error-all $resolvedPatch
-    if ($LASTEXITCODE -ne 0) { throw "git apply failed" }
+    # 6.1.3 is one upstream commit ahead of the patch base. Use Git's blob-aware
+    # three-way application so already-upstreamed hunks can merge without weakening
+    # the patch checksum or silently dropping Nazar-only hardening.
+    git apply --check --3way --whitespace=error-all $resolvedPatch
+    if ($LASTEXITCODE -ne 0) { throw "git apply --check --3way failed" }
+    git apply --3way --whitespace=error-all $resolvedPatch
+    if ($LASTEXITCODE -ne 0) { throw "git apply --3way failed" }
     git diff --check
     if ($LASTEXITCODE -ne 0) { throw "git diff --check failed" }
 
-    Write-Host "Applied Nazar runtime patch cleanly."
+    Write-Host "Applied Nazar runtime patch cleanly on GPT Web 6.1.3."
     git diff --stat
     Write-Host "Patch working-tree status:"
     git status --short
