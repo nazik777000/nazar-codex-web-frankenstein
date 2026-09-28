@@ -16,6 +16,20 @@ if ($patchSha -ne $ExpectedPatchSha256.ToUpperInvariant()) {
 }
 Write-Host "Patch SHA256 verified: $patchSha"
 
+function Write-PatchSection([string]$patchText, [string]$path) {
+  $marker = "diff --git a/$path b/$path"
+  $start = $patchText.IndexOf($marker, [StringComparison]::Ordinal)
+  if ($start -lt 0) {
+    Write-Host "=== NO PATCH SECTION: $path ==="
+    return
+  }
+  $next = $patchText.IndexOf("`ndiff --git ", $start + $marker.Length, [StringComparison]::Ordinal)
+  if ($next -lt 0) { $next = $patchText.Length }
+  Write-Host "=== PATCH SECTION: $path ==="
+  Write-Host $patchText.Substring($start, $next - $start)
+  Write-Host "=== END PATCH SECTION: $path ==="
+}
+
 try {
   if ($resolvedPatch.EndsWith('.gz.b64', [StringComparison]::OrdinalIgnoreCase)) {
     $tempPatch = Join-Path $env:RUNNER_TEMP 'nazar-runtime.patch'
@@ -29,6 +43,10 @@ try {
     $resolvedPatch = $tempPatch
   }
 
+  $patchText = [System.IO.File]::ReadAllText($resolvedPatch)
+  Write-PatchSection $patchText 'src/adapters/chatgpt-web/browser-worker.ts'
+  Write-PatchSection $patchText 'src/adapters/chatgpt-web/model-selection.ts'
+
   Push-Location $resolvedWork
   try {
     $head=(git rev-parse HEAD).Trim()
@@ -36,17 +54,21 @@ try {
     if ($head -ne $ExpectedUpstream) { throw "Wrong upstream HEAD: expected $ExpectedUpstream, got $head" }
     Write-Host "Upstream HEAD verified: $head"
 
-    # 6.1.3 is one upstream commit ahead of the patch base. Use Git's blob-aware
-    # three-way application so already-upstreamed hunks can merge without weakening
-    # the patch checksum or silently dropping Nazar-only hardening.
-    git apply --check --3way --whitespace=error-all $resolvedPatch
-    if ($LASTEXITCODE -ne 0) { throw "git apply --check --3way failed" }
-    git apply --3way --whitespace=error-all $resolvedPatch
-    if ($LASTEXITCODE -ne 0) { throw "git apply --3way failed" }
+    # GPT Web 6.1.3 rewrote browser-worker/model-selection. Apply every non-conflicting
+    # hardening hunk first; those two files are rebased explicitly after CI tells us which
+    # old deltas remain necessary on the new upstream implementation.
+    $exclude = @(
+      '--exclude=src/adapters/chatgpt-web/browser-worker.ts',
+      '--exclude=src/adapters/chatgpt-web/model-selection.ts'
+    )
+    git apply --check --3way --whitespace=error-all @exclude $resolvedPatch
+    if ($LASTEXITCODE -ne 0) { throw "git apply --check --3way failed outside rebased files" }
+    git apply --3way --whitespace=error-all @exclude $resolvedPatch
+    if ($LASTEXITCODE -ne 0) { throw "git apply --3way failed outside rebased files" }
     git diff --check
     if ($LASTEXITCODE -ne 0) { throw "git diff --check failed" }
 
-    Write-Host "Applied Nazar runtime patch cleanly on GPT Web 6.1.3."
+    Write-Host "Applied non-conflicting Nazar runtime hardening on GPT Web 6.1.3."
     git diff --stat
     Write-Host "Patch working-tree status:"
     git status --short
