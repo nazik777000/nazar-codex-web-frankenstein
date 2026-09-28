@@ -47,7 +47,7 @@ $markdown = Read-Source "src/adapters/chatgpt-web/markdown.ts"
 $concurrency = Read-Source "src/adapters/chatgpt-web/concurrency.ts"
 $codexIntegrationShared = Read-Source "src/codex-integration-shared.ts"
 $codexIntegration = Read-Source "src/codex-integration.ts"
-$codexJournal = Read-Source "src/codex-integration-journal.ts"
+$launcherMain = Read-Source "launcher/electron/main.cjs"
 $all = $worker + "`n" + $helper + "`n" + $broker + "`n" + $session + "`n" + $modelSelection + "`n" + $markdown + "`n" + $concurrency
 
 # Verified Nazar runtime requirements.
@@ -63,13 +63,16 @@ Assert-Regex "five browser tabs preserved" $concurrency 'MAX_CHATGPT_BROWSER_TAB
 # Confirmed account throttling must stop retry storms.
 Assert-Regex "429 remains terminal/non-retryable" $worker 'rate_limit_exceeded[\s\S]{0,700}retryable\s*:\s*false|retryable\s*:\s*false[\s\S]{0,700}rate_limit_exceeded'
 
-# Native Codex must never depend on the local GPT Web daemon. The normal user config remains the
-# official config.toml; all GPT Web route mutation and journal verification target an opt-in profile.
-Assert-Contains "native Codex config preserved" $codexIntegrationShared 'return join(getCodexHome(), "config.toml");'
-Assert-Contains "isolated Codex Web profile name" $codexIntegrationShared 'export const CODEX_WEB_PROFILE_NAME = "chatgpt-web";'
-Assert-Contains "isolated Codex Web profile path" $codexIntegrationShared 'return join(getCodexHome(), `${CODEX_WEB_PROFILE_NAME}.config.toml`);'
-Assert-Contains "integration routes Web profile" $codexIntegration 'getCodexWebProfilePath()'
-Assert-Contains "journal validates Web profile" $codexJournal 'assertJournalTargetsConfig(journal, getCodexWebProfilePath());'
+# Desktop model switching only changes the model slug; it does not switch the thread provider.
+# Therefore Web mode keeps the upstream global bridge while the launcher is alive. Native Codex
+# independence is achieved by restoring config.toml on clean quit and on runtime-start failure.
+Assert-Contains "canonical Codex config path retained" $codexIntegrationShared 'return join(getCodexHome(), "config.toml");'
+Assert-NotContains "profile-v2 route isolation removed" $codexIntegrationShared 'CODEX_WEB_PROFILE_NAME'
+Assert-Contains "global Codex bridge integration retained" $codexIntegration 'const configPath = getCodexConfigPath();'
+Assert-Contains "launcher reconnects bridge after runtime readiness" $launcherMain 'const route = await runtimeHost.connectBridgeRoute();'
+Assert-Contains "launcher restores native route on clean quit" $launcherMain 'runtimeHost.restoreBridgeRoute("launcher-quit-native-restore")'
+Assert-Contains "runtime-start native-route fail-safe retained" $launcherMain 'runtimeHost.restoreBridgeRoute("runtime-start-fail-safe")'
+Assert-Regex "clean quit restores route before runtime shutdown" $launcherMain 'restoreBridgeRoute\("launcher-quit-native-restore"\)[\s\S]{0,1200}runtimeSupervisor\?\.shutdown\(\{ cancelActiveTurns: true, force: true \}\)'
 
 # Preserve upstream 6.1.3 Windows/Bun named-pipe completion contract.
 Assert-Contains "bounded-vs-longpoll broker split" $broker 'const settleOnResponseFrame = timeoutMs === null;'
@@ -95,7 +98,8 @@ $requiredTests = @(
   'tests/nazar-r4-turn-broker-windows-race.test.ts',
   'tests/nazar-r4-invariants.test.ts',
   'tests/nazar-r4-diagnostic-signatures.test.ts',
-  'tests/nazar-r4-markdown-torture.test.ts'
+  'tests/nazar-r4-markdown-torture.test.ts',
+  'launcher/tests/nazar-route-lifecycle.test.cjs'
 )
 foreach ($test in $requiredTests) {
   if (-not (Test-Path -LiteralPath (Join-Path $root $test))) { throw "Required regression test missing: $test" }
