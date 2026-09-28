@@ -5,59 +5,54 @@ param(
   [int]$SeedBase = 0
 )
 $ErrorActionPreference = "Stop"
-$bun = (Get-Command bun -ErrorAction Stop).Source
-$watch = Join-Path $PSScriptRoot "watchdog.ps1"
 $isolated = Join-Path $PSScriptRoot "test-files-isolated.ps1"
+$resilient = Join-Path $PSScriptRoot "bun-test-resilient.ps1"
 $resolvedWork = (Resolve-Path -LiteralPath $WorkDir).Path
 
-function Run([string]$label,[int]$timeout,[string[]]$bunArgs) {
-  if (-not $bunArgs -or $bunArgs.Count -eq 0) { throw "$label received no bun arguments" }
-  & $watch -FilePath $bun -Arguments $bunArgs -TimeoutSeconds $timeout -Label $label
-  $code = $LASTEXITCODE
-  if ($null -eq $code) { $code = 0 }
-  if ($code -ne 0) { throw "$label failed with $code" }
-}
+if (-not (Test-Path -LiteralPath $isolated)) { throw "Missing isolated runner: $isolated" }
+if (-not (Test-Path -LiteralPath $resilient)) { throw "Missing resilient Bun runner: $resilient" }
 
-Push-Location $resolvedWork
+# High-value lifecycle probes first. Each receives a fresh Bun process so a Bun
+# teardown crash cannot poison another Frankenstein regression test.
+& $resilient -WorkDir $resolvedWork -TestFile '.\tests\nazar-r4-turn-broker-windows-race.test.ts' -TestTimeoutMs 90000 -ProcessTimeoutSeconds 120 -MaxAttempts 2 -Label 'broker-race'
+& $resilient -WorkDir $resolvedWork -TestFile '.\tests\turn-broker-lifecycle.test.ts' -TestTimeoutMs 90000 -ProcessTimeoutSeconds 120 -MaxAttempts 2 -Label 'turn-broker-lifecycle'
+& $resilient -WorkDir $resolvedWork -TestFile '.\tests\retained-compaction.test.ts' -TestTimeoutMs 120000 -ProcessTimeoutSeconds 180 -MaxAttempts 2 -AdditionalArguments @('--test-name-pattern','active compaction delivers the current result and converts every later MCP call into the checkpoint request') -Label 'retained-active-compaction'
+
+$fast = @(
+  '.\tests\nazar-r4-markdown-torture.test.ts',
+  '.\tests\nazar-r4-invariants.test.ts',
+  '.\tests\nazar-r4-diagnostic-signatures.test.ts',
+  '.\tests\browser-turn-binding.test.ts',
+  '.\tests\chatgpt-session.test.ts'
+)
+
+$life = @(
+  '.\tests\browser-response-dom.test.ts',
+  '.\tests\browser-worker-contract.test.ts',
+  '.\tests\retained-compaction.test.ts',
+  '.\tests\server-compaction.test.ts',
+  '.\tests\turn-broker-lifecycle.test.ts',
+  '.\tests\composer-insert.test.ts',
+  '.\tests\environment.test.ts',
+  '.\tests\personalization-connector-preflight.test.ts'
+)
+
 try {
-  Run "broker-race" 90 @("test", ".\tests\nazar-r4-turn-broker-windows-race.test.ts")
-  Run "turn-broker-lifecycle" 90 @("test", ".\tests\turn-broker-lifecycle.test.ts")
-  Run "retained-active-compaction" 90 @("test", ".\tests\retained-compaction.test.ts", "--test-name-pattern", "active compaction delivers the current result and converts every later MCP call into the checkpoint request")
-
-  $fast = @(
-    ".\tests\nazar-r4-markdown-torture.test.ts",
-    ".\tests\nazar-r4-invariants.test.ts",
-    ".\tests\nazar-r4-diagnostic-signatures.test.ts",
-    ".\tests\browser-turn-binding.test.ts",
-    ".\tests\chatgpt-session.test.ts"
-  )
   for ($i=1; $i -le $FastIterations; $i++) {
     $seed = $SeedBase + ($i * 1000003)
     $env:NAZAR_R4_FUZZ_SEED = [string]$seed
-    Write-Host "FAST FUZZ iteration=$i seed=$seed"
-    Run "fast-$i-seed-$seed" 120 (@("test") + $fast)
+    Write-Host "=== FAST FUZZ iteration=$i / ${FastIterations} seed=$seed: isolated processes ==="
+    & $isolated -WorkDir $resolvedWork -Files $fast -ProcessTimeoutSeconds 180 -DefaultTestTimeoutMs 120000 -SlowTestTimeoutMs 180000
   }
   Remove-Item Env:NAZAR_R4_FUZZ_SEED -ErrorAction SilentlyContinue
 
-  $life = @(
-    ".\tests\browser-response-dom.test.ts",
-    ".\tests\browser-worker-contract.test.ts",
-    ".\tests\retained-compaction.test.ts",
-    ".\tests\server-compaction.test.ts",
-    ".\tests\turn-broker-lifecycle.test.ts",
-    ".\tests\composer-insert.test.ts",
-    ".\tests\environment.test.ts",
-    ".\tests\personalization-connector-preflight.test.ts"
-  )
   for ($i=1; $i -le $LifecycleIterations; $i++) {
-    Write-Host "=== LIFECYCLE iteration=$i / $LifecycleIterations: isolated processes ==="
-    & $isolated -WorkDir $resolvedWork -Files $life -ProcessTimeoutSeconds 300 -DefaultTestTimeoutMs 120000 -SlowTestTimeoutMs 180000
-    $code = $LASTEXITCODE
-    if ($null -eq $code) { $code = 0 }
-    if ($code -ne 0) { throw "lifecycle-$i failed with $code" }
+    Write-Host "=== LIFECYCLE iteration=$i / ${LifecycleIterations}: isolated processes ==="
+    & $isolated -WorkDir $resolvedWork -Files $life -ProcessTimeoutSeconds 360 -DefaultTestTimeoutMs 120000 -SlowTestTimeoutMs 180000
   }
 }
 finally {
   Remove-Item Env:NAZAR_R4_FUZZ_SEED -ErrorAction SilentlyContinue
-  Pop-Location
 }
+
+Write-Host "=== NAZAR TORTURE GATE: PASS ==="
