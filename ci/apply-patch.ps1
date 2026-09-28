@@ -52,15 +52,18 @@ try {
     & $overlay -WorkDir $resolvedWork
     if (-not $?) { throw "GPT Web 6.1.3 overlay failed" }
 
-    $profileIsolation = Join-Path $PSScriptRoot 'isolate-codex-profile.ps1'
-    if (-not (Test-Path -LiteralPath $profileIsolation)) { throw "Missing Codex profile isolation overlay: $profileIsolation" }
-    & $profileIsolation -WorkDir $resolvedWork
-    if (-not $?) { throw "Codex profile isolation overlay failed" }
+    # Keep upstream's global bridge while GPT Web is running so Desktop model switching continues
+    # to work. The launcher now restores native Codex routing on clean quit; runtime-start failure
+    # already has an upstream fail-safe restore path.
+    $lifecycleRoute = Join-Path $PSScriptRoot 'lifecycle-codex-route.ps1'
+    if (-not (Test-Path -LiteralPath $lifecycleRoute)) { throw "Missing Codex route lifecycle overlay: $lifecycleRoute" }
+    & $lifecycleRoute -WorkDir $resolvedWork
+    if (-not $?) { throw "Codex route lifecycle overlay failed" }
 
     git diff --check
     if ($LASTEXITCODE -ne 0) { throw "git diff --check failed" }
 
-    Write-Host "Applied Nazar hardening on GPT Web 6.1.3 with isolated Codex Web profile."
+    Write-Host "Applied Nazar hardening on GPT Web 6.1.3 with lifecycle-scoped Codex routing."
     git diff --stat
     Write-Host "Patch working-tree status:"
     git status --short
