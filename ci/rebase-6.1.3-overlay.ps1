@@ -15,6 +15,8 @@ function Write-Lf([string]$path, [string]$text) {
 }
 
 function Replace-Required([string]$text, [string]$old, [string]$new, [string]$name) {
+  $old = $old.Replace("`r`n", "`n")
+  $new = $new.Replace("`r`n", "`n")
   if (-not $text.Contains($old)) { throw "6.1.3 overlay anchor missing: $name" }
   return $text.Replace($old, $new)
 }
