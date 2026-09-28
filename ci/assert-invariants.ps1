@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory=$true)][string]$WorkDir,
-  [string]$ExpectedUpstream = "2d73f626290a5062825bb595dabb89aaf88d16c5"
+  [string]$ExpectedUpstream = "fa2d2c6c24926078b46eedb2186f69f2e8d548d7"
 )
 
 $ErrorActionPreference = "Stop"
@@ -60,7 +60,7 @@ Assert-Regex "five browser tabs preserved" $concurrency 'MAX_CHATGPT_BROWSER_TAB
 # Confirmed account throttling must stop retry storms.
 Assert-Regex "429 remains terminal/non-retryable" $worker 'rate_limit_exceeded[\s\S]{0,700}retryable\s*:\s*false|retryable\s*:\s*false[\s\S]{0,700}rate_limit_exceeded'
 
-# Preserve upstream 6.1.2 Windows/Bun named-pipe completion contract.
+# Preserve upstream 6.1.3 Windows/Bun named-pipe completion contract.
 Assert-Contains "bounded-vs-longpoll broker split" $broker 'const settleOnResponseFrame = timeoutMs === null;'
 Assert-Contains "server-owned broker closure" $broker 'socket.once("close", finishResponse);'
 Assert-Regex "client request uses write, not EOF" $broker 'socket\.once\("connect",\s*\(\)\s*=>\s*socket\.write\('
