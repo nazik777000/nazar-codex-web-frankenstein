@@ -14,8 +14,8 @@ concurrency:
 
 env:
   UPSTREAM_REPO: miuuyy/codex-chatgpt-web
-  UPSTREAM_COMMIT: 2d73f626290a5062825bb595dabb89aaf88d16c5
-  BUN_VERSION: 1.4.0
+  UPSTREAM_COMMIT: fa2d2c6c24926078b46eedb2186f69f2e8d548d7
+  BUN_VERSION: 1.4.2
 
 jobs:
   source-gate:
@@ -238,27 +238,50 @@ jobs:
         run: bun install --frozen-lockfile
       - working-directory: work/launcher
         run: bun install --frozen-lockfile
+      - name: Pin packaged runtime to Bun 1.4.2
+        working-directory: work
+        shell: pwsh
+        run: |
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          $packagePath = Join-Path $PWD 'package.json'
+          $packageText = [System.IO.File]::ReadAllText($packagePath)
+          $packageText = $packageText.Replace('"packageManager": "bun@1.4.0"', '"packageManager": "bun@1.4.2"')
+          $packageText = $packageText.Replace('"bun": "1.4.0"', '"bun": "1.4.2"')
+          [System.IO.File]::WriteAllText($packagePath, $packageText, $utf8)
+
+          $noticePath = Join-Path $PWD 'scripts/generate-third-party-notices.ts'
+          $noticeText = [System.IO.File]::ReadAllText($noticePath)
+          $noticeText = $noticeText.Replace('Bun-1.4.0.md', 'Bun-1.4.2.md').Replace('Bun 1.4.0', 'Bun 1.4.2')
+          [System.IO.File]::WriteAllText($noticePath, $noticeText, $utf8)
+          Copy-Item -LiteralPath (Join-Path $PWD 'LICENSES/Bun-1.4.0.md') -Destination (Join-Path $PWD 'LICENSES/Bun-1.4.2.md') -Force
+
+          $package = Get-Content -LiteralPath $packagePath -Raw | ConvertFrom-Json
+          if ($package.packageManager -ne 'bun@1.4.2' -or $package.engines.bun -ne '1.4.2') {
+            throw 'Failed to pin packaged Bun runtime to 1.4.2'
+          }
+          if ((bun --version).Trim() -ne '1.4.2') { throw "Wrong active Bun: $(bun --version)" }
       - name: Package
         working-directory: work
         shell: pwsh
         run: |
           $env:CODEX_WEB_GPT_BUN=(Get-Command bun).Source
+          $env:CODEX_CHATGPT_WEB_EMBEDDED_BUN=(Get-Command bun).Source
           bun run --cwd launcher package:win
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Manifest
         shell: pwsh
         run: |
-          $installer = Get-ChildItem -Path work/launcher -Recurse -File -Filter 'codex-web-gpt-6.1.2-win-x64.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $installer = Get-ChildItem -Path work/launcher -Recurse -File -Filter 'codex-web-gpt-6.1.3-win-x64.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $installer) { throw 'Installer not found' }
           $sha=(Get-FileHash $installer.FullName -Algorithm SHA256).Hash
-          "installer=$($installer.Name)`nsize=$($installer.Length)`nsha256=$sha`nupstream=$env:UPSTREAM_COMMIT`nharness_commit=$env:GITHUB_SHA" | Set-Content -Encoding utf8 work/NAZAR_CI_BUILD_MANIFEST.txt
-          Copy-Item $installer.FullName work/codex-web-gpt-6.1.2-nazar-win-x64.exe
+          "installer=$($installer.Name)`nsize=$($installer.Length)`nsha256=$sha`nupstream=$env:UPSTREAM_COMMIT`nbun=$env:BUN_VERSION`nharness_commit=$env:GITHUB_SHA" | Set-Content -Encoding utf8 work/NAZAR_CI_BUILD_MANIFEST.txt
+          Copy-Item $installer.FullName work/codex-web-gpt-6.1.3-nazar-win-x64.exe
           Get-Content work/NAZAR_CI_BUILD_MANIFEST.txt
       - uses: actions/upload-artifact@v4
         with:
           name: nazar-frankenstein-windows-x64
           path: |
-            work/codex-web-gpt-6.1.2-nazar-win-x64.exe
+            work/codex-web-gpt-6.1.3-nazar-win-x64.exe
             work/NAZAR_CI_BUILD_MANIFEST.txt
           if-no-files-found: error
           retention-days: 14
