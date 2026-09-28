@@ -46,6 +46,8 @@ $modelSelection = Read-Source "src/adapters/chatgpt-web/model-selection.ts"
 $markdown = Read-Source "src/adapters/chatgpt-web/markdown.ts"
 $concurrency = Read-Source "src/adapters/chatgpt-web/concurrency.ts"
 $codexIntegrationShared = Read-Source "src/codex-integration-shared.ts"
+$codexIntegration = Read-Source "src/codex-integration.ts"
+$codexJournal = Read-Source "src/codex-integration-journal.ts"
 $all = $worker + "`n" + $helper + "`n" + $broker + "`n" + $session + "`n" + $modelSelection + "`n" + $markdown + "`n" + $concurrency
 
 # Verified Nazar runtime requirements.
@@ -61,10 +63,13 @@ Assert-Regex "five browser tabs preserved" $concurrency 'MAX_CHATGPT_BROWSER_TAB
 # Confirmed account throttling must stop retry storms.
 Assert-Regex "429 remains terminal/non-retryable" $worker 'rate_limit_exceeded[\s\S]{0,700}retryable\s*:\s*false|retryable\s*:\s*false[\s\S]{0,700}rate_limit_exceeded'
 
-# Native Codex must never depend on the local GPT Web daemon. Only the explicit Web profile is routed.
+# Native Codex must never depend on the local GPT Web daemon. The normal user config remains the
+# official config.toml; all GPT Web route mutation and journal verification target an opt-in profile.
+Assert-Contains "native Codex config preserved" $codexIntegrationShared 'return join(getCodexHome(), "config.toml");'
 Assert-Contains "isolated Codex Web profile name" $codexIntegrationShared 'export const CODEX_WEB_PROFILE_NAME = "chatgpt-web";'
 Assert-Contains "isolated Codex Web profile path" $codexIntegrationShared 'return join(getCodexHome(), `${CODEX_WEB_PROFILE_NAME}.config.toml`);'
-Assert-NotContains "default Codex config must not be routed" $codexIntegrationShared 'return join(getCodexHome(), "config.toml");'
+Assert-Contains "integration routes Web profile" $codexIntegration 'getCodexWebProfilePath()'
+Assert-Contains "journal validates Web profile" $codexJournal 'assertJournalTargetsConfig(journal, getCodexWebProfilePath());'
 
 # Preserve upstream 6.1.3 Windows/Bun named-pipe completion contract.
 Assert-Contains "bounded-vs-longpoll broker split" $broker 'const settleOnResponseFrame = timeoutMs === null;'
