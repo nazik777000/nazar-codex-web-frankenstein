@@ -27,6 +27,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: harness
+      - name: Validate CI PowerShell syntax
+        shell: pwsh
+        run: ./harness/ci/assert-powershell-syntax.ps1
       - name: Checkout pinned upstream
         uses: actions/checkout@v4
         with:
