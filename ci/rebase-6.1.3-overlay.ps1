@@ -22,36 +22,36 @@ function Replace-Required([string]$text, [string]$old, [string]$new, [string]$na
 $workerPath = Join-Path $root 'src/adapters/chatgpt-web/browser-worker.ts'
 $worker = Read-Lf $workerPath
 
-# Keep the larger browser budgets that proved necessary under real ChatGPT Web latency.
 $worker = Replace-Required $worker '  browserPage: 60_000,' '  browserPage: 120_000,' 'browser page timeout'
 $worker = Replace-Required $worker '  send: 20_000,' '  send: 90_000,' 'send timeout'
 
-# Promise.race/AbortSignal cannot cancel already-issued Playwright operations. Observe their
-# eventual rejection so TargetClosedError during teardown cannot become process-fatal later.
-$worker = Replace-Required $worker @'
+$old = @'
   timeoutMs = CHATGPT_BROWSER_OBSERVATION_PROBE_TIMEOUT_MS,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-'@ @'
+'@
+$new = @'
   timeoutMs = CHATGPT_BROWSER_OBSERVATION_PROBE_TIMEOUT_MS,
 ): Promise<T> {
   void operation.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
-'@ 'browser observation late rejection guard'
+'@
+$worker = Replace-Required $worker $old $new 'browser observation late rejection guard'
 
-$worker = Replace-Required $worker @'
+$old = @'
 function withBrowserTurnAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
   if (signal.aborted) return Promise.reject(new DOMException("ChatGPT web turn aborted", "AbortError"));
-'@ @'
+'@
+$new = @'
 function withBrowserTurnAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
   void promise.catch(() => {});
   if (signal.aborted) return Promise.reject(new DOMException("ChatGPT web turn aborted", "AbortError"));
-'@ 'turn abort late rejection guard'
+'@
+$worker = Replace-Required $worker $old $new 'turn abort late rejection guard'
 
-# Keep 6.1.3's new model-family flow, adding only bounded diagnostic checkpoints around it.
-$worker = Replace-Required $worker @'
+$old = @'
     await captureDiagnostic?.("effort-control-ready");
     await throwIfChatGptRateLimitDialog(page);
     let activation = await activateChatGptEffortMenu(page, currentEffort);
@@ -62,7 +62,8 @@ $worker = Replace-Required $worker @'
       await captureDiagnostic?.("effort-menu-pointerdown-fallback");
     }
     await captureDiagnostic?.("effort-menu-open-requested");
-'@ @'
+'@
+$new = @'
     await captureDiagnostic?.("effort-control-ready");
     await throwIfChatGptRateLimitDialog(page);
     await captureDiagnostic?.("effort-menu-activation-started");
@@ -81,14 +82,16 @@ $worker = Replace-Required $worker @'
       await captureDiagnostic?.("effort-menu-pointerdown-fallback");
     }
     await captureDiagnostic?.("effort-menu-open-requested");
-'@ 'effort/model-family diagnostics'
+'@
+$worker = Replace-Required $worker $old $new 'effort/model-family diagnostics'
 
-$worker = Replace-Required $worker @'
+$old = @'
     const boundCount = await withChatGptBrowserObservationTimeout(
       withBrowserTurnAbort(binding.locator.count(), signal),
     );
     if (boundCount === 1) return binding;
-'@ @'
+'@
+$new = @'
     if (signal?.aborted) throw new DOMException("ChatGPT web turn aborted", "AbortError");
     if (page.isClosed()) throw chatGptBrowserTabClosedError();
     let boundCount: number;
@@ -102,10 +105,11 @@ $worker = Replace-Required $worker @'
       throw error;
     }
     if (boundCount === 1) return binding;
-'@ 'assistant binding closed-page guard'
+'@
+$worker = Replace-Required $worker $old $new 'assistant binding closed-page guard'
 
-# Upload sequentially: ChatGPT's file input can lose/reorder a bulk multi-file assignment.
-$worker = Replace-Required $worker '    await input.setInputFiles(files);' @'
+$old = '    await input.setInputFiles(files);'
+$new = @'
     for (const file of files) {
       await input.setInputFiles([file]);
       await composerForm.getByRole("group", { name: file.name, exact: true })
@@ -113,21 +117,25 @@ $worker = Replace-Required $worker '    await input.setInputFiles(files);' @'
         .waitFor({ state: "visible", timeout: 60_000 });
       await new Promise(resolve => setTimeout(resolve, 300));
     }
-'@ 'serial attachment upload'
+'@
+$worker = Replace-Required $worker $old $new 'serial attachment upload'
 $worker = Replace-Required $worker '      await Promise.all(files.map(file => (' '      await Promise.all((files.length > 1 ? files : []).map(file => (' 'multi-file attachment reverify'
 
-# markdown.ts owns the emitted-prefix recovery rule; keep one browser diagnostic when it fires.
-$worker = Replace-Required $worker @'
+$old = @'
       const markdownBuffer = new ChatGptMarkdownBuffer();
       const checkpointStream = turn.captureLunaCheckpoint
-'@ @'
+'@
+$new = @'
       const markdownBuffer = new ChatGptMarkdownBuffer();
       let loggedMarkdownSnapshotRecovery = false;
       const checkpointStream = turn.captureLunaCheckpoint
-'@ 'markdown recovery diagnostic state'
-$worker = Replace-Required $worker @'
+'@
+$worker = Replace-Required $worker $old $new 'markdown recovery diagnostic state'
+
+$old = @'
           for (const trace of visibleTrace.observe(snapshot.traceBlocks, snapshot.completionActionVisible)) {
-'@ @'
+'@
+$new = @'
           if (markdownBuffer.usingSnapshotPrefixRecovery() && !loggedMarkdownSnapshotRecovery) {
             loggedMarkdownSnapshotRecovery = true;
             console.warn(
@@ -137,22 +145,28 @@ $worker = Replace-Required $worker @'
             await diagnostics.capture(page, "markdown-prefix-recovery");
           }
           for (const trace of visibleTrace.observe(snapshot.traceBlocks, snapshot.completionActionVisible)) {
-'@ 'markdown recovery diagnostic checkpoint'
-
+'@
+$worker = Replace-Required $worker $old $new 'markdown recovery diagnostic checkpoint'
 Write-Lf $workerPath $worker
 
 $modelPath = Join-Path $root 'src/adapters/chatgpt-web/model-selection.ts'
 $model = Read-Lf $modelPath
-$model = Replace-Required $model @'
+
+$old = @'
 import { activateChatGptEffortMenu, parseChatGptEffortSliderState } from "../../chatgpt-session";
-'@ @'
+'@
+$new = @'
 import type { Locator } from "playwright-core";
 import { activateChatGptEffortMenu, parseChatGptEffortSliderState } from "../../chatgpt-session";
-'@ 'model-selection Locator import'
-$model = Replace-Required $model @'
+'@
+$model = Replace-Required $model $old $new 'model-selection Locator import'
+
+$old = @'
 type EffortMenu = Awaited<ReturnType<typeof activateChatGptEffortMenu>>;
 
-function familyError'@ @'
+function familyError
+'@
+$new = @'
 type EffortMenu = Awaited<ReturnType<typeof activateChatGptEffortMenu>>;
 
 const MODEL_PICKER_PROBE_TIMEOUT_MS = 1_500;
@@ -161,7 +175,9 @@ async function boundedAttribute(locator: Locator, name: string): Promise<string 
   return locator.getAttribute(name, { timeout: MODEL_PICKER_PROBE_TIMEOUT_MS }).catch(() => null);
 }
 
-function familyError'@ 'bounded model picker attribute helper'
+function familyError
+'@
+$model = Replace-Required $model $old $new 'bounded model picker attribute helper'
 $model = $model.Replace('await option.getAttribute("aria-checked")', 'await boundedAttribute(option, "aria-checked")')
 $model = $model.Replace('await powerView.getAttribute("data-model-picker-view")', 'await boundedAttribute(powerView, "data-model-picker-view")')
 $model = $model.Replace('await trigger.getAttribute("aria-expanded")', 'await boundedAttribute(trigger, "aria-expanded")')
