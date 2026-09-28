@@ -51,16 +51,32 @@ function Invoke-BunAttempt([int]$Attempt) {
   $combined = "$stdout`n$stderr"
   $bunCrash = ($combined -match 'oh no: Bun has crashed') -or ($combined -match 'panic\(main thread\): Segmentation fault')
   $cleanSummary = ($combined -match '(?m)^\s*0 fail\s*$') -and ($combined -match '(?m)^Ran \d+ tests? across 1 file\.')
-  return [pscustomobject]@{
-    ExitCode = $p.ExitCode
-    BunCrash = $bunCrash
-    CleanSummary = $cleanSummary
+
+  $attemptResult = [pscustomobject]@{
+    PSTypeName = 'Nazar.BunAttemptResult'
+    ExitCode = [int]$p.ExitCode
+    BunCrash = [bool]$bunCrash
+    CleanSummary = [bool]$cleanSummary
   }
+  Write-Output -NoEnumerate $attemptResult
 }
 
 $results = @()
 for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-  $result = Invoke-BunAttempt -Attempt $attempt
+  # A PowerShell function can accidentally emit success-stream objects from nested
+  # commands. Do not trust positional/array shape: select exactly our tagged result.
+  $attemptOutput = @(Invoke-BunAttempt -Attempt $attempt)
+  $resultObjects = @($attemptOutput | Where-Object {
+    $_ -and ($_.PSObject.TypeNames -contains 'Nazar.BunAttemptResult')
+  })
+  if ($resultObjects.Count -ne 1) {
+    $types = @($attemptOutput | ForEach-Object {
+      if ($null -eq $_) { '<null>' } else { $_.GetType().FullName }
+    }) -join ', '
+    throw "Invoke-BunAttempt returned ambiguous structured output: count=$($resultObjects.Count); types=$types"
+  }
+  $result = $resultObjects[0]
+
   if ($result.ExitCode -eq 0) {
     Write-Host "=== BUN TEST PASS: $Label ==="
     return
