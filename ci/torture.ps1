@@ -41,7 +41,7 @@ try {
   for ($i=1; $i -le $FastIterations; $i++) {
     $seed = $SeedBase + ($i * 1000003)
     $env:NAZAR_R4_FUZZ_SEED = [string]$seed
-    Write-Host "=== FAST FUZZ iteration=$i / ${FastIterations} seed=$seed: isolated processes ==="
+    Write-Host "=== FAST FUZZ iteration=$i / ${FastIterations} seed=${seed}: isolated processes ==="
     & $isolated -WorkDir $resolvedWork -Files $fast -ProcessTimeoutSeconds 180 -DefaultTestTimeoutMs 120000 -SlowTestTimeoutMs 180000
   }
   Remove-Item Env:NAZAR_R4_FUZZ_SEED -ErrorAction SilentlyContinue
