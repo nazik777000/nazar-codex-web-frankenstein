@@ -15,7 +15,7 @@ $bun = (Get-Command bun -ErrorAction Stop).Source
 if (-not $Label) { $Label = Split-Path -Leaf $TestFile }
 
 function Invoke-BunAttempt([int]$Attempt) {
-  Write-Host "=== BUN TEST ATTEMPT $Attempt / $MaxAttempts: $Label ==="
+  Write-Host "=== BUN TEST ATTEMPT $Attempt / ${MaxAttempts}: $Label ==="
   Write-Host "TestFile: $TestFile"
   Write-Host "Per-test timeout: ${TestTimeoutMs}ms; process watchdog: ${ProcessTimeoutSeconds}s"
 
