@@ -99,7 +99,7 @@ function validateLegacyGlobalRoute(journal: AnyCodexIntegrationJournal): void {
     return;
   }
   verifyManagedJournalState(current, journal);
-  if (managedJournalIsActive(journal)) restoreManagedRoute(current, journal);
+  if (journal.version === 3 || managedJournalIsActive(journal)) restoreManagedRoute(current, journal);
   else verifyRestoredRoute(current, journal);
 }
 '@ 'legacy global route migration helpers'
