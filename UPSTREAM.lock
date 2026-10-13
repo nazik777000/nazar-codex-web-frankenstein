@@ -1,6 +1,6 @@
 repository=miuuyy/codex-chatgpt-web
-commit=fa2d2c6c24926078b46eedb2186f69f2e8d548d7
-version=6.1.3
-tree=9cb0fe388267635d72d5f5a54b954b5efc8da747
+commit=7cc8b8d8aadbbf729bd2bd43ca47fa15ea9965c0
+version=6.1.8
+tree=62fc27b43a06de218ee0e2145fae013cbd78ea23
 bun=1.4.2
-patch_sha256=27934991BAA3436E6FBE543A333C4A411D09194B3C00DB79FB84F842F4DAF101
+overlay=lifecycle-native-fallback
